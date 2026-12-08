@@ -411,7 +411,7 @@ func TestCache_RestoreAttempts(t *testing.T) {
 	const userID int64 = 780
 
 	for want := int64(1); want <= 3; want++ {
-		got, err := c.IncrRestoreAttempts(ctx, userID)
+		got, err := c.IncrRestoreAttempts(ctx, formatUserID(userID))
 		if err != nil {
 			t.Fatalf("IncrRestoreAttempts error: %v", err)
 		}
@@ -420,11 +420,11 @@ func TestCache_RestoreAttempts(t *testing.T) {
 		}
 	}
 
-	if err := c.ResetRestoreAttempts(ctx, userID); err != nil {
+	if err := c.ResetRestoreAttempts(ctx, formatUserID(userID)); err != nil {
 		t.Fatalf("ResetRestoreAttempts error: %v", err)
 	}
 
-	got, err := c.IncrRestoreAttempts(ctx, userID)
+	got, err := c.IncrRestoreAttempts(ctx, formatUserID(userID))
 	if err != nil {
 		t.Fatalf("IncrRestoreAttempts error: %v", err)
 	}
@@ -491,7 +491,7 @@ func TestCache_RemoveRestoreTimer(t *testing.T) {
 	if err := c.SetRestoreTimer(ctx, 8, -time.Second); err != nil {
 		t.Fatalf("SetRestoreTimer: %v", err)
 	}
-	if _, err := c.IncrRestoreAttempts(ctx, 7); err != nil {
+	if _, err := c.IncrRestoreAttempts(ctx, "7"); err != nil {
 		t.Fatalf("IncrRestoreAttempts: %v", err)
 	}
 
@@ -1079,5 +1079,22 @@ func TestCache_TrafficCut(t *testing.T) {
 	}
 	if cut, _ := c.GetTrafficCut(ctx, 7); cut != nil {
 		t.Errorf("после удаления записи нет: %+v", cut)
+	}
+}
+
+func TestCache_ForgetUser(t *testing.T) {
+	c := setupTestCache(t)
+	ctx := context.Background()
+	if err := c.SetUser(ctx, 77, &api.CachedUser{UserID: 77, Username: "trial"}, time.Minute); err != nil {
+		t.Fatalf("SetUser: %v", err)
+	}
+	if err := c.ForgetUser(ctx, 77); err != nil {
+		t.Fatalf("ForgetUser: %v", err)
+	}
+	if got, err := c.GetUser(ctx, 77); err != nil || got != nil {
+		t.Errorf("после ForgetUser пользователя в кэше нет: %+v %v", got, err)
+	}
+	if err := c.ForgetUser(ctx, 78); err != nil {
+		t.Errorf("сброс отсутствующей записи — не ошибка: %v", err)
 	}
 }

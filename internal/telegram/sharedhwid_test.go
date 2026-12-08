@@ -93,14 +93,14 @@ func TestKeptRows_TrafficRestoreSurvivesOtherActions(t *testing.T) {
 		t.Error("в сообщении без кнопок её нет")
 	}
 
-	rows := keptRows("disable", 7, true)
-	if len(rows) != 2 || rows[0][0].Data != data || rows[1][0].Data != actionData("enable", 7) {
+	rows := keptRows("disable", 7, 0, true)
+	if len(rows) != 2 || rows[0][0].Data != data || rows[1][0].Data != actionData("enable_single", 7) {
 		t.Errorf("после отключения остаются «Вернуть трафик» и «Включить»: %+v", rows)
 	}
-	if rows := keptRows(ActionTrafficRestore, 7, true); len(rows) != 0 {
+	if rows := keptRows(ActionTrafficRestore, 7, 0, true); len(rows) != 0 {
 		t.Errorf("после возврата трафика кнопка пропадает: %+v", rows)
 	}
-	if rows := keptRows("ignore", 7, false); len(rows) != 0 {
+	if rows := keptRows("ignore", 7, 0, false); len(rows) != 0 {
 		t.Errorf("без кнопки в алерте ничего не добавляется: %+v", rows)
 	}
 }
@@ -124,5 +124,40 @@ func TestFormatSharedHWIDAlert_TrafficRow(t *testing.T) {
 	}
 	if text := FormatSharedHWIDAlert(base, time.UTC); strings.Contains(text, "Трафик") {
 		t.Errorf("без урезания строки о трафике нет:\n%s", text)
+	}
+}
+
+func TestFormatSharedHWIDAlert_RemovalRow(t *testing.T) {
+	base := SharedHWIDAlert{User: &api.CachedUser{UserID: 2, Username: "u"}, HWID: "h", At: time.Now()}
+	if text := FormatSharedHWIDAlert(base, time.UTC); strings.Contains(text, "Подписка") {
+		t.Errorf("без удаления строки о подписке нет:\n%s", text)
+	}
+	for state, want := range map[RemovalState]string{RemovalDone: "<mark>удалена из панели</mark>", RemovalFailed: "не удалось удалить"} {
+		a := base
+		a.Removal = state
+		text := FormatSharedHWIDAlert(a, time.UTC)
+		if !strings.Contains(text, want) {
+			t.Errorf("нет %q:\n%s", want, text)
+		}
+		assertBalancedHTML(t, text)
+	}
+}
+
+func TestFormatSharedHWIDAlert_RemovedHidesStatusAndLink(t *testing.T) {
+	a := SharedHWIDAlert{
+		User:   &api.CachedUser{UserID: 2, Username: "u", SubscriptionURL: "https://sub.example/abc"},
+		Status: "ACTIVE", HWID: "h", At: time.Now(), Removal: RemovalDone,
+	}
+	text := FormatSharedHWIDAlert(a, time.UTC)
+	if strings.Contains(text, "sub.example") || strings.Contains(text, "активна") {
+		t.Errorf("после удаления нет ни статуса, ни ссылки на подписку:\n%s", text)
+	}
+	if a.User.SubscriptionURL == "" {
+		t.Error("исходный пользователь не меняется")
+	}
+	a.Removal = RemovalSkipped
+	text = FormatSharedHWIDAlert(a, time.UTC)
+	if !strings.Contains(text, "sub.example") || !strings.Contains(text, "Telegram ID совпавших аккаунтов неизвестен") {
+		t.Errorf("пропуск удаления оставляет ссылку и поясняет причину:\n%s", text)
 	}
 }
